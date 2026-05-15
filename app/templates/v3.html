@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>On-Call Agent v3</title>
+  <style>
+    body { font-family: Arial, "Microsoft YaHei", sans-serif; margin: 24px; color: #1f2937; }
+    main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 420px); gap: 20px; }
+    textarea { width: 100%; min-height: 96px; padding: 10px; box-sizing: border-box; }
+    button { padding: 10px 14px; margin-top: 8px; }
+    pre, #trace { background: #f8fafc; border: 1px solid #cbd5e1; padding: 12px; white-space: pre-wrap; min-height: 240px; }
+    .error { color: #b91c1c; }
+    @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <h1>On-Call 助手</h1>
+  <main>
+    <section>
+      <form id="form">
+        <textarea id="message" placeholder="例如：服务 OOM 了怎么办？"></textarea>
+        <button id="submit" type="submit">发送</button>
+      </form>
+      <h2>回答</h2>
+      <pre id="answer"></pre>
+    </section>
+    <section>
+      <h2>执行过程</h2>
+      <div id="trace"></div>
+    </section>
+  </main>
+  <script>
+    const formEl = document.getElementById("form");
+    const messageInput = document.getElementById("message");
+    const submitButton = document.getElementById("submit");
+    const answerEl = document.getElementById("answer");
+    const traceEl = document.getElementById("trace");
+
+    function addTrace(text, cls = "") {
+      const div = document.createElement("div");
+      div.className = cls;
+      div.textContent = text;
+      traceEl.appendChild(div);
+    }
+    formEl.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      answerEl.textContent = "";
+      traceEl.innerHTML = "";
+      submitButton.disabled = true;
+      submitButton.textContent = "处理中...";
+      try {
+        const res = await fetch("/v3/chat/stream", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({message: messageInput.value})
+        });
+        if (!res.ok || !res.body) {
+          const detail = await res.text();
+          addTrace(`[Error] ${detail || res.statusText}`, "error");
+          return;
+        }
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        while (true) {
+          const {done, value} = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, {stream: true});
+          const parts = buffer.split("\n\n");
+          buffer = parts.pop();
+          for (const part of parts) {
+            if (!part.startsWith("data: ")) continue;
+            const event = JSON.parse(part.slice(6));
+            if (event.type === "answer_delta") answerEl.textContent += event.content;
+            else if (event.type === "tool_call") addTrace(`[Tool Call] readFile("${event.args.fname}")`);
+            else if (event.type === "tool_result") addTrace(`[Tool Result] ${event.result}`);
+            else if (event.type === "error") addTrace(`[Error] ${event.error}`, "error");
+            else addTrace(`[${event.type}] ${event.message || ""}`);
+          }
+        }
+      } catch (err) {
+        addTrace(`[Error] 请求失败：${err.message || err}`, "error");
+      } finally {
+        submitButton.disabled = false;
+        submitButton.textContent = "发送";
+      }
+    });
+  </script>
+</body>
+</html>

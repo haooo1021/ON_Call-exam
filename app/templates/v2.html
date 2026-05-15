@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>On-Call 语义搜索 v2</title>
+  <style>
+    body { font-family: Arial, "Microsoft YaHei", sans-serif; margin: 24px; color: #1f2937; }
+    input { width: min(640px, 80vw); padding: 10px; }
+    button { padding: 10px 14px; }
+    li { margin: 14px 0; }
+    small { color: #64748b; }
+    #error { color: #b91c1c; }
+  </style>
+</head>
+<body>
+  <h1>语义搜索</h1>
+  <form id="form"><input id="q" name="q" autofocus><button id="submit" type="submit">搜索</button></form>
+  <p id="error"></p>
+  <ol id="results"></ol>
+  <script>
+    const formEl = document.getElementById("form");
+    const queryInput = document.getElementById("q");
+    const submitButton = document.getElementById("submit");
+    const errorEl = document.getElementById("error");
+    const resultsEl = document.getElementById("results");
+
+    formEl.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      errorEl.textContent = "";
+      resultsEl.innerHTML = "";
+      submitButton.disabled = true;
+      submitButton.textContent = "搜索中...";
+      try {
+        const res = await fetch(`/v2/search?q=${encodeURIComponent(queryInput.value)}`);
+        const data = await res.json();
+        if (!res.ok) {
+          errorEl.textContent = data.detail || "搜索失败";
+          return;
+        }
+        resultsEl.innerHTML = data.results.map(item =>
+          `<li><strong>${item.title}</strong> <small>${item.filename} ${item.heading_path} score=${item.score.toFixed(3)}</small><p>${item.snippet}</p></li>`
+        ).join("");
+      } catch (err) {
+        errorEl.textContent = `请求失败：${err.message || err}`;
+      } finally {
+        submitButton.disabled = false;
+        submitButton.textContent = "搜索";
+      }
+    });
+  </script>
+</body>
+</html>

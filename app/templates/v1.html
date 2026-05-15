@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>On-Call 搜索 v1</title>
+  <style>
+    body { font-family: Arial, "Microsoft YaHei", sans-serif; margin: 24px; color: #1f2937; }
+    input { width: min(640px, 80vw); padding: 10px; }
+    button { padding: 10px 14px; }
+    li { margin: 14px 0; }
+    small { color: #64748b; }
+  </style>
+</head>
+<body>
+  <h1>关键词搜索</h1>
+  <form id="form"><input id="q" name="q" autofocus><button>搜索</button></form>
+  <ol id="results"></ol>
+  <script>
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const res = await fetch(`/v1/search?q=${encodeURIComponent(q.value)}`);
+      const data = await res.json();
+      results.innerHTML = data.results.map(item =>
+        `<li><strong>${item.title}</strong> <small>${item.filename} score=${item.score.toFixed(3)}</small><p>${item.snippet}</p></li>`
+      ).join("");
+    });
+  </script>
+</body>
+</html>
